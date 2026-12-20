@@ -89,3 +89,28 @@ def test_single_event_high_wind_triggers_both_observers(sample_vehicle):
     assert len(safety_observer.safety_alerts) == 1
     assert safety_observer.safety_alerts[0]["event"] == "HIGH_WIND_WARNING"
     assert delay_observer.weather_warnings_count == 1
+
+
+@pytest.mark.parametrize(
+    "windspeed, temperature, expected_risk",
+    [
+        (10.0, 22.0, "LOW"),
+        (25.0, 22.0, "MEDIUM"),
+        (10.0, 36.0, "MEDIUM"),
+        (40.0, 22.0, "HIGH"),
+        (10.0, 42.0, "HIGH"),
+        (10.0, -2.0, "HIGH"),
+    ],
+)
+def test_classify_weather_risk_levels(windspeed, temperature, expected_risk):
+    from logitrack.strategy import classify_weather_risk
+
+    weather = WeatherData(temperature=temperature, windspeed=windspeed)
+    assert classify_weather_risk(weather) == expected_risk
+
+
+def test_classify_weather_risk_rejects_invalid_input():
+    from logitrack.strategy import classify_weather_risk
+
+    with pytest.raises(ValueError):
+        classify_weather_risk({"windspeed": "forty", "temperature": 22.0})
