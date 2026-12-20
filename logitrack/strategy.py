@@ -10,31 +10,44 @@ except (ImportError, ValueError):
     from models import Vehicle
 
 SEVERE_WIND_THRESHOLD = 35.0
+MODERATE_WIND_THRESHOLD = 20.0
+HIGH_RISK_TEMP_MAX = 40.0
+HIGH_RISK_TEMP_MIN = 0.0
+MEDIUM_RISK_TEMP_MAX = 35.0
+MEDIUM_RISK_TEMP_MIN = 5.0
 EXTREME_WEATHER_SURCHARGE = 50.0
 SEVERE_CAPACITY_FACTOR = 0.8
 
 WeatherInput = Union[WeatherData, Dict[str, Any]]
 
 
-def _extract_windspeed(weather_data: WeatherInput) -> float:
+def _extract_numeric_field(weather_data: WeatherInput, field_name: str, allow_negative: bool = True) -> float:
     if isinstance(weather_data, WeatherData):
-        raw_windspeed: Any = weather_data.windspeed
+        raw_value: Any = getattr(weather_data, field_name)
     elif isinstance(weather_data, dict):
-        if "windspeed" not in weather_data:
-            raise ValueError("Missing required field 'windspeed' in weather_data.")
-        raw_windspeed = weather_data["windspeed"]
+        if field_name not in weather_data:
+            raise ValueError(f"Missing required field '{field_name}' in weather_data.")
+        raw_value = weather_data[field_name]
     else:
         raise ValueError(f"Unsupported weather_data type: {type(weather_data).__name__}.")
 
     if (
-        isinstance(raw_windspeed, bool)
-        or not isinstance(raw_windspeed, (int, float))
-        or not math.isfinite(raw_windspeed)
-        or raw_windspeed < 0
+        isinstance(raw_value, bool)
+        or not isinstance(raw_value, (int, float))
+        or not math.isfinite(raw_value)
+        or (not allow_negative and raw_value < 0)
     ):
-        raise ValueError(f"Invalid windspeed value: {raw_windspeed!r}")
+        raise ValueError(f"Invalid {field_name} value: {raw_value!r}")
 
-    return float(raw_windspeed)
+    return float(raw_value)
+
+
+def _extract_windspeed(weather_data: WeatherInput) -> float:
+    return _extract_numeric_field(weather_data, "windspeed", allow_negative=False)
+
+
+def _extract_temperature(weather_data: WeatherInput) -> float:
+    return _extract_numeric_field(weather_data, "temperature", allow_negative=True)
 
 
 class PricingStrategy(ABC):
@@ -76,12 +89,20 @@ class WeatherAdjustedCapacityStrategy(FleetCapacityStrategy):
 
 def classify_weather_risk(weather_data: WeatherInput) -> str:
     windspeed = _extract_windspeed(weather_data)
-    if isinstance(weather_data, WeatherData):
-        temperature = weather_data.temperature
-    else:
-        temperature = weather_data.get("temperature", 20.0)
-    if windspeed > 35.0 or temperature >= 40.0 or temperature <= 0.0:
+    temperature = _extract_temperature(weather_data)
+
+    if (
+        windspeed > SEVERE_WIND_THRESHOLD
+        or temperature >= HIGH_RISK_TEMP_MAX
+        or temperature <= HIGH_RISK_TEMP_MIN
+    ):
         return "HIGH"
-    if windspeed > 20.0 or temperature >= 35.0 or temperature <= 5.0:
+
+    if (
+        windspeed > MODERATE_WIND_THRESHOLD
+        or temperature >= MEDIUM_RISK_TEMP_MAX
+        or temperature <= MEDIUM_RISK_TEMP_MIN
+    ):
         return "MEDIUM"
+
     return "LOW"

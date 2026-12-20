@@ -48,6 +48,7 @@ from .strategy import (
     StandardCapacityStrategy,
     StandardPricingStrategy,
     WeatherAdjustedCapacityStrategy,
+    classify_weather_risk,
 )
 from .threaded_processing import FleetResourceManager, run_threaded_simulation
 
@@ -87,6 +88,7 @@ __all__ = [
     "FleetCapacityStrategy",
     "StandardCapacityStrategy",
     "WeatherAdjustedCapacityStrategy",
+    "classify_weather_risk",
     "DispatchObserver",
     "FleetSafetyObserver",
     "DelayStatisticsObserver",

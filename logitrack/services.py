@@ -11,6 +11,7 @@ try:
         PricingStrategy,
         SEVERE_CAPACITY_FACTOR,
         WeatherAdjustedCapacityStrategy,
+        classify_weather_risk,
     )
 except (ImportError, ValueError):
     from api_client import WeatherApiClient, parse_weather_response
@@ -22,6 +23,7 @@ except (ImportError, ValueError):
         PricingStrategy,
         SEVERE_CAPACITY_FACTOR,
         WeatherAdjustedCapacityStrategy,
+        classify_weather_risk,
     )
 
 logger = logging.getLogger("logitrack.services")
@@ -81,10 +83,12 @@ class WeatherShippingService:
                 "windspeed": None,
                 "temperature": None,
                 "weather_affected": False,
+                "risk_level": "UNKNOWN",
             }
 
         effective_capacity = self.capacity_strategy.calculate_effective_capacity(vehicle, weather)
         final_cost = self.pricing_strategy.calculate_final_cost(shipment.total_cost, weather)
+        risk_level = classify_weather_risk(weather)
 
         if weather.is_severe:
             self.notify_observers(
@@ -104,7 +108,7 @@ class WeatherShippingService:
             dispatched = True
             logger.info(
                 f"Order {shipment.order_id} dispatched on vehicle {vehicle.license_plate} "
-                f"(windspeed={weather.windspeed} km/h, effective_capacity={effective_capacity}kg)."
+                f"(windspeed={weather.windspeed} km/h, risk={risk_level}, effective_capacity={effective_capacity}kg)."
             )
         else:
             logger.warning(
@@ -134,4 +138,5 @@ class WeatherShippingService:
             "windspeed": weather.windspeed,
             "temperature": weather.temperature,
             "weather_affected": weather.is_severe,
+            "risk_level": risk_level,
         }

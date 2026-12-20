@@ -9,6 +9,7 @@ from logitrack.strategy import (
     StandardCapacityStrategy,
     StandardPricingStrategy,
     WeatherAdjustedCapacityStrategy,
+    classify_weather_risk,
 )
 
 
@@ -103,14 +104,12 @@ def test_single_event_high_wind_triggers_both_observers(sample_vehicle):
     ],
 )
 def test_classify_weather_risk_levels(windspeed, temperature, expected_risk):
-    from logitrack.strategy import classify_weather_risk
-
     weather = WeatherData(temperature=temperature, windspeed=windspeed)
     assert classify_weather_risk(weather) == expected_risk
 
 
 def test_classify_weather_risk_rejects_invalid_input():
-    from logitrack.strategy import classify_weather_risk
-
     with pytest.raises(ValueError):
         classify_weather_risk({"windspeed": "forty", "temperature": 22.0})
+    with pytest.raises(ValueError):
+        classify_weather_risk({"windspeed": 10.0, "temperature": "hot"})
