@@ -40,7 +40,7 @@ class FleetResourceManager:
                 return False
 
 
-def run_threaded_simulation() -> None:
+def run_threaded_simulation() -> FleetResourceManager:
     manager = FleetResourceManager(initial_capacity=100.0)
 
     order1 = ShipmentOrder("ORD-1")
@@ -60,4 +60,5 @@ def run_threaded_simulation() -> None:
 
     logger.info(f"Final state - Successful assignments: {manager.successful_assignments}")
     logger.info(f"Final state - Remaining capacity: {manager.available_capacity}")
-    logger.info(RACE_CONDITION_EXPLANATION)
+    logger.info(RACE_CONDITION_EXPLANATION.strip())
+    return manager

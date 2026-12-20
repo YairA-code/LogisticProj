@@ -5,6 +5,8 @@ _pkg_dir = Path(__file__).resolve().parent
 if str(_pkg_dir) not in sys.path:
     sys.path.insert(0, str(_pkg_dir))
 
+from .api_client import WeatherApiClient, WeatherData, parse_weather_response
+from .async_processing import run_async_fetch, run_sequential_fetch, verify_async_versions
 from .context_managers import FleetDispatchSession
 from .iterators import (
     ParcelCollection,
@@ -22,6 +24,7 @@ from .models import (
     StandardParcel,
     Vehicle,
 )
+from .observer import DelayStatisticsObserver, DispatchObserver, FleetSafetyObserver
 from .processing import (
     DeliveryWaitlistQueue,
     PriorityDispatchQueue,
@@ -37,6 +40,16 @@ from .reports import (
     generate_integrated_fleet_report,
 )
 from .repository import ParcelRepository, VehicleRepository
+from .services import WeatherShippingService
+from .strategy import (
+    ExtremeWeatherPricingStrategy,
+    FleetCapacityStrategy,
+    PricingStrategy,
+    StandardCapacityStrategy,
+    StandardPricingStrategy,
+    WeatherAdjustedCapacityStrategy,
+)
+from .threaded_processing import FleetResourceManager, run_threaded_simulation
 
 __all__ = [
     "Driver",
@@ -64,4 +77,22 @@ __all__ = [
     "build_available_fleet_pipeline",
     "build_urgent_parcels_pipeline",
     "FleetDispatchSession",
+    "WeatherApiClient",
+    "WeatherData",
+    "parse_weather_response",
+    "WeatherShippingService",
+    "PricingStrategy",
+    "StandardPricingStrategy",
+    "ExtremeWeatherPricingStrategy",
+    "FleetCapacityStrategy",
+    "StandardCapacityStrategy",
+    "WeatherAdjustedCapacityStrategy",
+    "DispatchObserver",
+    "FleetSafetyObserver",
+    "DelayStatisticsObserver",
+    "run_sequential_fetch",
+    "run_async_fetch",
+    "verify_async_versions",
+    "FleetResourceManager",
+    "run_threaded_simulation",
 ]

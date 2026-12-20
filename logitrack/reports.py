@@ -21,11 +21,18 @@ def generate_integrated_fleet_report(
     standard_capacity = sum(v.max_weight_capacity for v in vehicles if v.mechanical_status == "OK")
 
     weather_affected_shipments = 0
+    blocked_or_fallback_shipments = 0
     effective_capacity = standard_capacity
 
     for eval_data in weather_evaluations:
-        if eval_data.get("windspeed", 0.0) > 35.0:
+        windspeed = eval_data.get("windspeed")
+        is_weather_affected = bool(eval_data.get("weather_affected", False)) or (
+            isinstance(windspeed, (int, float)) and not isinstance(windspeed, bool) and windspeed > 35.0
+        )
+        if is_weather_affected:
             weather_affected_shipments += 1
+        if eval_data.get("fallback_mode", False) or eval_data.get("dispatched") is False:
+            blocked_or_fallback_shipments += 1
 
     if weather_affected_shipments > 0:
         effective_capacity = standard_capacity * 0.8
@@ -45,6 +52,10 @@ def generate_integrated_fleet_report(
 
     if weather_affected_shipments > 0:
         recommendation += " Note: Weather conditions are reducing fleet safety capacity."
+    if blocked_or_fallback_shipments > 0:
+        recommendation += (
+            f" Action Required: {blocked_or_fallback_shipments} shipment(s) blocked or awaiting manual review."
+        )
 
     return {
         "total_vehicles": total_vehicles,
@@ -53,6 +64,7 @@ def generate_integrated_fleet_report(
         "standard_capacity_kg": standard_capacity,
         "effective_weather_adjusted_capacity_kg": round(effective_capacity, 2),
         "weather_affected_shipments_count": weather_affected_shipments,
+        "blocked_or_fallback_shipments_count": blocked_or_fallback_shipments,
         "current_utilized_weight_kg": round(utilized_weight, 2),
         "utilization_percentage": round(utilization_rate, 2),
         "strategic_recommendation": recommendation,

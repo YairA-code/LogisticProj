@@ -33,8 +33,6 @@ ENV/
 env/
 env.bak/
 venv.bak/
-.env
-.env.*
 
 # IDE and Editor configurations
 .idea/
@@ -56,3 +54,4 @@ htmlcov/
 # Environment variables and secrets
 .env
 .env.*
+!.env.example
