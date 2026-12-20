@@ -342,37 +342,107 @@ python3 main.py
 
 ## שלב 2
 
-**1. מה הוספנו בשלב 2?**
-המערכת הורחבה לתמוך בהשפעות מזג אוויר בזמן אמת על תפעול הצי. הוספנו קריאה ל-API חיצוני (Open-Meteo) שמביא נתוני רוח וטמפרטורה. מבחינה עסקית, מזג אוויר סוער מקטין את הקיבולת האפקטיבית של רכבי הצי ב-20 אחוזים ומעלה את מחיר המשלוח ב-50 אחוזים בשל סיכוני בטיחות. המערכת משולבת כעת ומפיקה דוח עסקי המציג את כמות המשלוחים שהושפעו ממזג האוויר ואת ניצולת הצי המעודכנת.
+### 1. מה נוסף בשלב 2?
+המערכת הורחבה לשילוב נתוני מזג אוויר בזמן אמת משירות חיצוני (`Open-Meteo`) בתהליך השיבוץ העסקי של המשלוחים ושל תת־מערכת צי הרכב (`Vehicle` / `Driver`):
+- **הערך העסקי:** רוחות קיצוניות (מעל `35` קמ"ש) מקטינות את קיבולת הבטיחות האפקטיבית של רכבי הצי ב־`20%`, מוסיפות היטל בטיחות קבוע של `50` ש"ח לתמחור המשלוח, ומסווגות את רמת הסיכון של המסלול (`LOW` / `MEDIUM` / `HIGH`).
+- **התהליך המשותף (רביעייה):** השירות `WeatherShippingService` מחבר בין הזמנת המשלוח (`ShipmentOrder`) לבין תת־המערכת של הצי (`Vehicle`, `Driver`) — בתנאים בטוחים מתבצע שיגור מלא (`dispatch` ועדכון סטטוס החבילות ל־`In Transit`), במזג אוויר קיצוני או חריגת משקל השיגור נחסם ושני המגיבים מופעלים, ובכשל שירות חיצוני המערכת עוצרת שיגור אוטומטי (`protective fallback`) ודורשת אישור ידני.
+- **מדדים חדשים בדוח המשולב (`reports.py`):** הדוח העסקי (`generate_integrated_fleet_report`) משלב את נתוני הצי עם תוצאות הערכת מזג האוויר ומציג קיבולת אפקטיבית מותאמת מזג אוויר (`effective_weather_adjusted_capacity_kg`), מספר משלוחים שהושפעו ממזג האוויר (`weather_affected_shipments_count`) ומספר משלוחים שנחסמו או ממתינים לבדיקה ידנית (`blocked_or_fallback_shipments_count`).
 
-**2. איך מריצים?**
-- גרסת Python נדרשת: 3.10 ומעלה.
-- משתני סביבה: העתיקו את הקובץ `.env.example` לקובץ בשם `.env` (אין בו סודות אמיתיים כי ה-API חינמי).
-- הרצה ללא רשת (הדגמה מקומית כולל Mock): `python main.py`.
-- הרצת כלל הבדיקות: `pytest tests/test_logitrack.py -v`.
+### 2. איך מריצים?
+- **גרסת Python נדרשת:** Python `3.10` ומעלה (נבדק על Python `3.14`).
+- **התקנת תלויות:**
+  ```bash
+  pip install -e ".[dev]"
+  ```
+- **משתני סביבה (ללא סודות):** העתיקו את `.env.example` לקובץ `.env` (השירות Open-Meteo חינמי ואינו דורש מפתח API אמיתי; `.env` מוחרג ב־`.gitignore`). המשתנים הנתמכים ב־`logitrack/config.py`: `WEATHER_API_URL`, `WEATHER_API_KEY`, `REQUEST_TIMEOUT`, `MAX_RETRIES`, `RETRY_DELAY`.
+- **הרצת ברירת מחדל (אופליין מלא — ללא רשת וללא מפתחות):**
+  ```bash
+  python main.py
+  ```
+- **הרצה מפורשת מול השירות החיצוני האמיתי (Open-Meteo):**
+  ```bash
+  python main.py --live
+  ```
+- **הרצת כל הבדיקות האוטומטיות (ללא רשת וללא המתנות Retry):**
+  ```bash
+  pytest -v
+  ```
 
-**3. איך הקוד מאורגן?**
-- `models.py`: ישויות הבסיס.
-- `services.py`: המערכת המרכזית (כולל הזרקת תלויות ותבניות התכנון).
-- `api_client.py`: ניהול הבקשות ל-API החיצוני, כולל מנגנון Retry של 3 ניסיונות.
-- `strategy.py` ו-`observer.py`: מימוש תבניות התכנון (Strategy לתמחור וקיבולת, Observer לאזהרות).
-- `async_processing.py` ו-`threaded_processing.py`: ניהול האסינכרוניות והגנה על מלאי הצי.
-- `reports.py`: הפקת דוח צי הרכב המשולב עם המדד החדש.
-- `tests/test_logitrack.py`: 21 מקרי בדיקה מלאים כולל קריאה מקובץ (tmp_path), פרמטריזציה (parametrize) ושימוש ב-Fixtures.
+### 3. איך הקוד מאורגן?
+```text
+LogisticProj/
+├── logitrack/
+│   ├── __init__.py              # חשיפת ה-API הציבורי של שלבים 1 ו-2
+│   ├── config.py                # טעינת הגדרות שירות חיצוני ממשתני סביבה (.env)
+│   ├── models.py                # מודל הליבה (Parcel, ShipmentOrder) ותת-מערכת הצי (Vehicle, Driver)
+│   ├── repository.py            # טעינה עצלה מקובצי JSONL (ParcelRepository, VehicleRepository)
+│   ├── processing.py            # מבני נתונים, תורים, Comprehensions ומיון
+│   ├── iterators.py             # איטרטורים, גנרטורים וצינור עיבוד עצל
+│   ├── context_managers.py      # FleetDispatchSession עם Rollback טרנזקציוני
+│   ├── api_client.py            # חיבור ל-Open-Meteo, אימות JSON/סוגים, המרה ל-WeatherData ו-Retry
+│   ├── strategy.py              # תבנית Strategy (תמחור וקיבולת — 2 חלופות לכל חוזה) + classify_weather_risk
+│   ├── observer.py              # תבנית Observer (FleetSafetyObserver ו-DelayStatisticsObserver)
+│   ├── services.py              # WeatherShippingService — תהליך שיבוץ משולב עם DI ו-Fallback הגנתי
+│   ├── async_processing.py      # איסוף מזג אוויר מדומה סדרתי מול אסינכרוני (create_task / gather)
+│   ├── threaded_processing.py   # ניהול קיבולת צי משותפת מוגנת באמצעות threading.Lock
+│   └── reports.py               # דוח צי משולב (generate_integrated_fleet_report) ואיתור חריגים
+├── tests/
+│   ├── conftest.py              # Fixtures משותפים (sample_vehicle, sample_order)
+│   ├── test_models.py           # בדיקות שלב 1, ולידציה, Rollback וטעינת קבצים עם tmp_path
+│   ├── test_api_client.py       # בדיקות שירות חיצוני: הצלחה, Timeout, Retry, HTTP, JSON ושדות חסרים/שגויים
+│   ├── test_patterns.py         # בדיקות Strategy (כולל parametrize), Observer כפול ו-TDD (classify_weather_risk)
+│   ├── test_concurrency.py      # השוואת סדרתי מול אסינכרוני ו-Threads מתחרים עם Lock
+│   ├── test_integration.py      # בדיקות הרחבת הרביעייה: הצלחת תהליך משולב, חסימה בסופה, כשל API ונתונים פגומים
+│   └── test_reports.py          # בדיקות הרחבת הרביעייה: נכונות המדדים בדוח המשולב וקשרים לא תקינים בין תת-המערכות
+├── data/
+│   ├── sample_data.jsonl        # נתוני חבילות סינתטיים
+│   ├── vehicles_data.jsonl      # נתוני צי רכבים סינתטיים
+│   └── demo_data.json           # נתוני הדגמה סינתטיים לתרחישי שלב 2
+├── main.py                      # הדגמה מלאה (אופליין כברירת מחדל, --live לחיבור אמיתי)
+├── .env.example                 # תבנית משתני סביבה ללא סודות
+├── .gitignore                   # החרגת .env, venv וקובצי מערכת (תוך שמירה על .env.example)
+├── pyproject.toml               # הגדרות חבילה, תלויות והגדרות pytest
+├── README.md                    # תיעוד המערכת
+└── AI_USAGE.md                  # תיעוד שימוש אחראי ב-AI
+```
+- **מיקום תת־המערכת (רביעייה):** ישויות הצי ב־`logitrack/models.py` (`Vehicle`, `Driver`), טעינה ב־`logitrack/repository.py`, חיבור עסקי ב־`logitrack/services.py` ו־`logitrack/observer.py`, והדוח המשולב ב־`logitrack/reports.py`.
+- **מיקום 4 בדיקות ההרחבה הנוספות:** `tests/test_integration.py` (תהליך משולב בהצלחה וכשל שירות חיצוני) ו־`tests/test_reports.py` (קשר לא תקין בין תת־המערכות ונכונות המדד החדש בדוח).
+- **חלוקת אחריות קצרה בצוות (רביעייה):**
+  - **נעה אברהמי:** תצורה (`config.py`), דוח משולב (`reports.py`) ותשתית בדיקות הליבה.
+  - **יאיר פנחס אברישמן:** תבניות התכנון (`strategy.py`, `observer.py`), מקביליות וסנכרון (`async_processing.py`, `threaded_processing.py`) ותלויות הפרויקט.
+  - **אוהד קראוזמן:** לקוח API (`api_client.py`), שירות משולב (`services.py`), פיצול קובצי הבדיקות, `main.py` והתיעוד.
+  - **ליאם כהן:** תשתית מודל ה־OOP של שלב 1, תת־מערכת צי הרכב ואימות האינטגרציה.
 
-**4. החלטות תכנון מרכזיות**
-- **שירות חיצוני:** בחרנו ב-Open-Meteo להחזרת נתוני אקלים. הטיפול בכשל מבוצע בעזרת מנגנון Retry עד 3 פעמים. אם ה-API למטה, שירות ההזמנות עובר למצב Fallback קשיח כדי לא לעצור את הצי.
-- **תבניות תכנון:** Strategy נבחרה לאפשר החלפת אסטרטגיות חישוב ללא שינוי בקוד השירות. Observer נבחרה לנתק את הפעולות הנגזרות מעיכוב משלוח מהתהליך הראשי.
-- **הזרקת תלויות (DI):** מחלקת השירות מקבלת את ה-API והאסטרטגיות בבנאי להחלפה קלה ב-Mock בבדיקות.
-- **מקביליות וסנכרון:** איסוף אסינכרוני של מזג אוויר למספר ערים יחד לייעול. השתמשנו ב-Thread ו-Lock בשיבוץ רכבים כדי להגן על הקיבולת הזמינה מפני Race Condition.
+### 4. החלטות תכנון מרכזיות
+- **שירות חיצוני וטיפול בכשל:** נעשה שימוש ב־Open-Meteo Weather Forecast API ([תיעוד השירות](https://open-meteo.com/en/docs)) בבקשת `GET` עם `timeout`, `raise_for_status()`, פענוח JSON ואימות שדות וסוגים (למשל דחיית שדה חסר או ערך מחרוזתי כגון `"forty"` ללא `TypeError`) והמרה ל־dataclass מסוג `WeatherData`. עבור `Timeout` ו־`ConnectionError` מופעל Retry עד 3 ניסיונות עם המתנה; עבור שגיאת HTTP, JSON פגום או סכימה לא תקינה אין Retry. בכשל שירות, `WeatherShippingService` עובר למצב **Fallback הגנתי** (`fallback_mode=True`, `dispatched=False`, `requires_manual_review=True`), אינו משגר את הרכב ומונע עדכון עסקי שגוי.
+- **תבניות תכנון והשילוב עם תת־המערכת:**
+  - **Strategy (`strategy.py`):** שתי משפחות אסטרטגיות — `PricingStrategy` (`StandardPricingStrategy` מול `ExtremeWeatherPricingStrategy`) ו־`FleetCapacityStrategy` (`StandardCapacityStrategy` מול `WeatherAdjustedCapacityStrategy`). מאפשרות להחליף חוקי תמחור וקיבולת ללא שינוי בקוד השירות.
+  - **Observer (`observer.py`):** שני מגיבים (`FleetSafetyObserver` ו־`DelayStatisticsObserver`) מופעלים יחד מכל אירוע משותף (`DISPATCH_BLOCKED`, `HIGH_WIND_WARNING`, `WEATHER_SERVICE_FALLBACK`). תבנית זו משרתת ישירות את החיבור לתת־מערכת הצי (`FleetSafetyObserver` מסמן `requires_safety_check = True` על אובייקט ה־`Vehicle` ומתעד התראת בטיחות, בעוד `DelayStatisticsObserver` מעדכן מונה עיכובים וסטטיסטיקות).
+- **הזרקת תלויות (DI):** `WeatherShippingService` מקבל בבנאי את `api_client`, `capacity_strategy` ו־`pricing_strategy` מבחוץ. הפרדה זו שומרת על אחריות יחידה (השירות מתזמר לוגיקה עסקית ולא מטפל בתקשורת HTTP), מאפשרת הרחבה קלה בחלופות אסטרטגיה חדשות, ומאפשרת החלפת התלות החיצונית ב־Mock בבדיקות ללא רשת.
+- **זרימת המידע בין תת־המערכות (רביעייה):** נתוני מזג האוויר מ־`WeatherApiClient` מוזנים ל־`WeatherShippingService` ← מחושבות קיבולת אפקטיבית של `Vehicle` ועלות של `ShipmentOrder` ← בתנאים תקינים מתבצע `shipment.dispatch(vehicle)` (עדכון הרכב המשובץ וסטטוס החבילות ל־`In Transit`), אחרת השיגור נחסם וה־Observers מעדכנים התראת בטיחות וסטטיסטיקה ← תוצאות ההערכה זורמות ל־`generate_integrated_fleet_report` להפקת המדדים העסקיים.
+- **מקביליות וסנכרון:**
+  - **איסוף אסינכרוני (סימולציה ב־`async_processing.py`):** 3 משימות עצמאיות (תל אביב `0.30s`, חיפה `0.10s`, אילת `0.20s`) באמצעות `await asyncio.sleep(...)` ללא `time.sleep` וללא קריאות רשת חוסמות. הגרסה האסינכרונית מתזמנת את כל המשימות מראש (`asyncio.create_task` + `asyncio.gather`), מסיימת בסדר `['Haifa', 'Eilat', 'Tel Aviv']`, אך מחזירה תוצאות זהות לסדר הקלט `['Tel Aviv', 'Haifa', 'Eilat']`.
+  - **Threads ומשאב משותף (`threaded_processing.py`):** שני Threads (או יותר) מופעלים במקביל (`start` לפני `join`) וניגשים לקיבולת הפנויה המשותפת (`available_capacity`) ב־`FleetResourceManager` תחת `threading.Lock`. ללא נעילה, שני Threads עלולים לבדוק במקביל `available_capacity >= weight` ולקבל `True` לפני שהראשון מחסיר את המשקל (Check-Then-Act Race Condition), ואז שניהם יחסרו משקל ויביאו לקיבולת שלילית ולשיבוץ יתר.
 
-**5. הוכחות שהמערכת עובדת**
-- כל 21 מקרי הבדיקה עוברים בהצלחה.
-- בבדיקות (TDD) פותחה היכולת להתאמת מחיר ברוח קיצונית (Red, Green, Refactor) המגובה ב-Commits.
-- הרצת `main.py` מציגה פלט תקין בו נחסם שיבוץ יתר עקב מזג אוויר ומוצג הדוח הסופי עם המדד החדש.
-- - המערכת הריצה בהצלחה קריאת רשת מול השירות האמיתי ב-Open-Meteo. הנתונים התקבלו בזמן אמת והשפיעו על ניתוב המשלוח לפי החוקיות העסקית. תוצאת הפעולה בחיבור האמיתי תועדה בפלט:
-  order_id: O1
-  final_cost: 150.0
-  effective_capacity: 100.0
-  is_weight_safe: True
-  fallback_mode: False
+### 5. הוכחות שהמערכת עובדת
+- **תוצאות הבדיקות האוטומטיות (`pytest -v`):** כל **49 מקרי הבדיקה** על פני 6 קובצי הבדיקות עוברים בהצלחה (`49 passed in 0.68s`, ללא רשת וללא אזהרות).
+- **תהליך TDD (Red → Green → Refactor) ב־Git:** פותחה יכולת סיווג רמת סיכון מזג אוויר `classify_weather_risk` (ב־`logitrack/strategy.py` ובשילוב ב־`WeatherShippingService`):
+  - **Red:** commit `a84c2f9` — הוספת בדיקות נכשלות (`7 failed`) ב־`tests/test_patterns.py` לפני מימוש הפונקציה.
+  - **Green:** commit `3a60f27` — מימוש מינימלי של `classify_weather_risk` ב־`logitrack/strategy.py` שמעביר את כל 49 הבדיקות.
+  - **Refactor:** commit `7cea5f2` — חילוץ קבועי סף, איחוד אימות שדות מספריים ושילוב `risk_level` ב־`logitrack/services.py` תוך שמירה על כל 49 הבדיקות עוברות.
+- **תיעוד הרצה מול השירות האמיתי (`python main.py --live` מול Open-Meteo, ללא סודות):**
+  ```text
+  --- Live Open-Meteo Weather Evaluation [REAL API (LIVE NETWORK)] ---
+    order_id: O1-LIVE
+    final_cost: 1275.0
+    effective_capacity: 100.0
+    is_weight_safe: True
+    dispatched: True
+    requires_manual_review: False
+    fallback_mode: False
+    windspeed: 17.8
+    temperature: 14.7
+    weather_affected: False
+    risk_level: LOW
+    assigned_vehicle: 11-222-33 | parcels: P1:In Transit
+  ```
