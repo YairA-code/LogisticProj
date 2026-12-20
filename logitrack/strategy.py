@@ -72,3 +72,16 @@ class WeatherAdjustedCapacityStrategy(FleetCapacityStrategy):
         if windspeed > SEVERE_WIND_THRESHOLD:
             return round(vehicle.max_weight_capacity * SEVERE_CAPACITY_FACTOR, 2)
         return float(vehicle.max_weight_capacity)
+
+
+def classify_weather_risk(weather_data: WeatherInput) -> str:
+    windspeed = _extract_windspeed(weather_data)
+    if isinstance(weather_data, WeatherData):
+        temperature = weather_data.temperature
+    else:
+        temperature = weather_data.get("temperature", 20.0)
+    if windspeed > 35.0 or temperature >= 40.0 or temperature <= 0.0:
+        return "HIGH"
+    if windspeed > 20.0 or temperature >= 35.0 or temperature <= 5.0:
+        return "MEDIUM"
+    return "LOW"
